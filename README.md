@@ -127,6 +127,48 @@ anchor test --skip-local-validator
 
 ---
 
+## 🌐 Deploy to Devnet
+
+### 1. Set Solana CLI to Devnet
+```bash
+solana config set --url devnet
+solana config get  # verify
+```
+
+### 2. Fund Your Wallet
+```bash
+solana balance
+
+# Airdrop SOL (repeat until you have ~5 SOL)
+solana airdrop 2
+solana airdrop 2
+```
+
+> If airdrop is rate-limited, use the web faucet at https://faucet.solana.com
+
+### 3. Update `Anchor.toml`
+```toml
+[provider]
+cluster = "Devnet"
+wallet = "~/.config/solana/id.json"
+
+[programs.devnet]
+crowdfunding = "eiztgGugRBJYvxkFRFS8d9Gp2TtFrHAGymDCEctDaXe"
+```
+
+### 4. Build & Deploy
+```bash
+anchor build
+anchor deploy
+```
+
+### 5. Verify on Explorer
+```
+https://explorer.solana.com/address/eiztgGugRBJYvxkFRFS8d9Gp2TtFrHAGymDCEctDaXe?cluster=devnet
+```
+
+---
+
 ## 🧪 Test Coverage
 
 | # | Scenario | Expected |
