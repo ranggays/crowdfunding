@@ -1,4 +1,5 @@
 use anchor_lang::prelude::*;
+use anchor_lang::system_program;
 
 declare_id!("eiztgGugRBJYvxkFRFS8d9Gp2TtFrHAGymDCEctDaXe");
 
@@ -6,11 +7,166 @@ declare_id!("eiztgGugRBJYvxkFRFS8d9Gp2TtFrHAGymDCEctDaXe");
 pub mod crowdfunding {
     use super::*;
 
-    pub fn initialize(ctx: Context<Initialize>) -> Result<()> {
-        msg!("Greetings from: {:?}", ctx.program_id);
+    pub fn create_campaign(ctx: Context<CreateCampaign>, goal: u64, deadline: i64) -> Result<()> {
+        let clock = Clock::get()?;
+        require!(deadline > clock.unix_timestamp, ErrorCode::InvalidDeadline);
+
+        let campaign = &mut ctx.accounts.campaign;
+
+        campaign.creator = ctx.accounts.creator.key();
+        campaign.goal = goal;
+        campaign.deadline = deadline;
+        campaign.raised = 0;
+        campaign.claimed = false;
+
+        msg!("Campaign created: goal={}, deadline={}", goal, deadline);
+        Ok(())
+    }
+
+    pub fn contribute(ctx: Context<Contribute>, amount: u64) -> Result<()> {
+        let clock = Clock::get()?;
+        require!(ctx.accounts.campaign.deadline > clock.unix_timestamp, ErrorCode::CampaignEnded);
+        
+        let cpi_program = ctx.accounts.system_program.to_account_info();
+        let cpi_accounts = system_program::Transfer {
+            from: ctx.accounts.contributor.to_account_info(),
+            to: ctx.accounts.campaign.to_account_info(),
+        };
+        let cpi_context = CpiContext::new(cpi_program, cpi_accounts);
+        system_program::transfer(cpi_context, amount)?;
+        
+        let campaign = &mut ctx.accounts.campaign;
+        campaign.raised += amount;
+
+        // utk kontribusi per user
+
+        msg!("Contributed: {} lamports, total={}", amount, campaign.raised);
+        Ok(())
+    }
+
+    pub fn withdraw(ctx: Context<Withdraw>) -> Result<()> {
+        let clock = Clock::get()?;
+        let current_time = clock.unix_timestamp;
+
+        let total_amount = ctx.accounts.campaign.raised;
+        
+        {
+            let campaign = &ctx.accounts.campaign;
+            require!(campaign.raised >= campaign.goal, ErrorCode::CampaignFailed);
+            require!(campaign.deadline <= current_time, ErrorCode::NotYet);
+            // require!(campaign.creator == ctx.accounts.creator.key(), ErrorCode::IsNotCreator);
+            require!(campaign.claimed == false, ErrorCode::CampaignClaimed);
+        }
+
+        let creator_key = ctx.accounts.creator.key();
+        let bump = ctx.bumps.campaign;
+        let seeds = &[b"campaign", creator_key.as_ref(), &[bump]];
+
+        let signer = &[&seeds[..]];
+
+        let cpi_program = ctx.accounts.system_program.to_account_info();
+        let cpi_accounts = system_program::Transfer {
+            from: ctx.accounts.campaign.to_account_info(),
+            to: ctx.accounts.creator.to_account_info(),
+        };
+        let cpi_context = CpiContext::new_with_signer(
+            cpi_program,
+            cpi_accounts,
+            signer,
+        );
+
+        system_program::transfer(cpi_context, total_amount)?;
+
+        let campaign = &mut ctx.accounts.campaign;
+        campaign.raised = 0;
+        campaign.claimed = true;
+
+        msg!("Withdrawn: {} lamports", total_amount);
         Ok(())
     }
 }
 
 #[derive(Accounts)]
-pub struct Initialize {}
+pub struct CreateCampaign<'info> {
+    #[account(
+        init,
+        payer = creator,
+        space = 8 + 32 + 8 + 8 + 8 + 1,
+        seeds = [b"campaign", creator.key().as_ref()],
+        bump,
+    )]
+    pub campaign: Account<'info, Campaign>,
+    #[account(mut)]
+    pub creator: Signer<'info>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct Contribute<'info> {
+    #[account(
+        mut,
+        seeds = [b"campaign", campaign.creator.as_ref()],
+        bump,
+    )]
+    pub campaign: Account<'info, Campaign>,
+    #[account(mut)]
+    pub contributor: Signer<'info>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct Withdraw<'info> {
+    #[account(
+        mut,
+        seeds = [b"campaign", creator.key().as_ref()],
+        bump,
+        has_one = creator,
+    )]
+    pub campaign: Account<'info, Campaign>,
+    #[account(mut)]
+    pub creator: Signer<'info>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct Refund<'info> {
+    #[account(
+        mut,
+        seeds = [b"campaign", campaign.creator.as_ref()],
+        bump,
+    )]
+    pub campaign: Account<'info, Campaign>,
+    #[account(mut)]
+    pub contributor: Signer<'info>,
+    pub system_program: Program<'info, System>,
+}
+
+
+#[account]
+pub struct Campaign {
+    pub creator: Pubkey,
+    pub goal: u64,
+    pub raised: u64,
+    pub deadline: i64,
+    pub claimed: bool,
+}
+
+#[error_code]
+pub enum ErrorCode {
+    #[msg("Insufficient funds")]
+    InsufficientFunds,
+    #[msg("Deadline must be in the future")]
+    InvalidDeadline,
+    #[msg("Campaign has ended")]
+    CampaignEnded,
+    #[msg("Campaign goal not reached")]
+    CampaignFailed,
+    #[msg("Campaign goal reached, cannot refund")]
+    CampaignSucceeded,
+    #[msg("Deadline not reached yet")]
+    NotYet,
+    #[msg("Campaign has not been claimed")]
+    CampaignClaimed,
+    #[msg("No contribution found to refund")]
+    NoContribution,
+}
