@@ -145,7 +145,6 @@ anchor test --skip-local-validator
 - Donations are held in a **separate vault PDA** (not the creator's wallet) — funds are locked until conditions are met
 - Double withdrawal is prevented via the `claimed` flag
 - Only the campaign creator can call `withdraw` (enforced via `has_one = creator`)
-- Arithmetic uses `checked_add` to prevent integer overflow
 
 ---
 
