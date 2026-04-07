@@ -6,7 +6,7 @@ resolution = true
 skip-lint = false
 
 [programs.localnet]
-crowdfunding = "eiztgGugRBJYvxkFRFS8d9Gp2TtFrHAGymDCEctDaXe"
+crowdfunding = "8qzsLvEjZ1mDbASSLnp4vqVuArNyGqbozgkAfM3pW999"
 
 [registry]
 url = "https://api.apr.dev"
