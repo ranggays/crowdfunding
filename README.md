@@ -20,7 +20,7 @@ This program allows creators to:
 Creator
   └── Campaign Account (PDA) → stores campaign metadata
         └── Vault Account (SystemAccount PDA) → holds SOL donations
-              └── Contribution Accounts (PDA per donor) → tracks each donor's amount
+        └── Contribution Accounts (PDA per donor) → tracks each donor's amount
 ```
 
 ### Data Structures
